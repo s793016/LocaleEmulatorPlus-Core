@@ -6,6 +6,7 @@ struct Environment {
     ULONG Size, Version, AnsiCodePage, OemCodePage, LocaleId, FontCharset;
     ULONG RegistryRedirectionMode, HookUILanguageMode;
     TIME_ZONE_INFORMATION Timezone;
+    WCHAR CodePageFile[272];
 };
 struct Payload {
     ULONG Magic, Version, HeaderSize, TotalSize, EnvironmentOffset, EnvironmentSize;
@@ -17,7 +18,7 @@ struct Config {
     ULONG GrantedAccess, Reserved;
     BYTE Data[1];
 };
-static_assert(sizeof(Environment) == 204, "runtime environment ABI");
+static_assert(sizeof(Environment) == 748, "runtime environment ABI");
 static_assert(offsetof(Config, Data) == 48, "broker ABI");
 static ULONG Tag(char a, char b, char c, char d) {
     return (ULONG)a | ((ULONG)b << 8) | ((ULONG)c << 16) | ((ULONG)d << 24);
@@ -78,7 +79,7 @@ int wmain(int argc, wchar_t **argv) {
     payload->HeaderSize = sizeof(Payload); payload->TotalSize = payloadSize;
     payload->EnvironmentOffset = sizeof(Payload); payload->EnvironmentSize = sizeof(Environment);
     auto environment = (Environment *)(config->Data + payload->EnvironmentOffset);
-    environment->Size = sizeof(Environment); environment->Version = 1;
+    environment->Size = sizeof(Environment); environment->Version = 2;
     environment->AnsiCodePage = environment->OemCodePage = 932;
     environment->LocaleId = 0x411; environment->FontCharset = 128;
     environment->RegistryRedirectionMode = 2; environment->HookUILanguageMode = 1;

@@ -967,6 +967,30 @@ namespace
             });
     }
 
+    NTSTATUS NTAPI HpNtGetNlsSectionPtr(
+        ULONG  SectionType,
+        ULONG  SectionData,
+        PVOID  ContextData,
+        PVOID* SectionPointer,
+        PULONG SectionSize
+    )
+    {
+        PSYSCALL_INFO SysCall = HppLookupSystemCall(HppGetGlobalInfo(), lep::HashExportName("NtGetNlsSectionPtr"));
+        PVOID Original = LookupSyscallOriginal(lep::HashExportName("NtGetNlsSectionPtr"));
+
+        auto CallOriginal = [&]() -> NTSTATUS
+        {
+            return CallFuncPtr(NtGetNlsSectionPtr, Original, SectionType, SectionData, ContextData, SectionPointer, SectionSize);
+        };
+
+        return DispatchTypedFilter(SysCall, CallOriginal,
+            [&] (PVOID Callback, PSYSCALL_INFO Info, PSYSCALL_FILTER_INFO FltInfo) -> NTSTATUS
+            {
+                typedef NTSTATUS (HPCALL *FILTER)(HPARGS ULONG, ULONG, PVOID, PVOID*, PULONG);
+                return ((FILTER)Callback)(Info, FltInfo, SectionType, SectionData, ContextData, SectionPointer, SectionSize);
+            });
+    }
+
     NTSTATUS NTAPI HpNtQueryDefaultLocale(BOOLEAN UserProfile, PLCID DefaultLocaleId)
     {
         PSYSCALL_INFO SysCall = HppLookupSystemCall(HppGetGlobalInfo(), lep::HashExportName("NtQueryDefaultLocale"));
@@ -1339,6 +1363,7 @@ namespace
             case lep::HashExportName("NtQueryValueKey"):           return HpNtQueryValueKey;
             case lep::HashExportName("NtQueryLicenseValue"):       return HpNtQueryLicenseValue;
             case lep::HashExportName("NtInitializeNlsFiles"):      return HpNtInitializeNlsFiles;
+            case lep::HashExportName("NtGetNlsSectionPtr"):        return HpNtGetNlsSectionPtr;
             case lep::HashExportName("NtQueryDefaultLocale"):      return HpNtQueryDefaultLocale;
             case lep::HashExportName("NtQueryDefaultUILanguage"):  return HpNtQueryDefaultUILanguage;
             case lep::HashExportName("NtQueryInstallUILanguage"):  return HpNtQueryInstallUILanguage;

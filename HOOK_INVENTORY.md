@@ -159,6 +159,7 @@ x64：不再扫描 `LdrInitializeThunk`，也不安装 x86 使用的 loader call
 - `NtQuerySystemInformation`：对 `SystemCurrentTimeZoneInformation` 返回配置快照中的完整时区数据。时区 ID 解析、东京默认名称和用户名称覆盖均在 Loader 入口完成，查询 hook 不再改写名称。
 - `NtInitializeNlsFiles`：提供目标 NLS 文件映射和 locale 信息。
 - `NtQueryDefaultLocale`：返回目标 LCID。
+- `NtGetNlsSectionPtr`：仅在自定义码表有效时安装。对目标 ANSI 代码页返回 Core 中的码表，使 ntdll 和 KernelBase 在目标代码页与系统相同时也使用自定义码表。
 
 x86/x64：均走 HookPort filter。
 

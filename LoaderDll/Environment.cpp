@@ -2,9 +2,13 @@
 
 namespace
 {
+    // v2 input ends where the runtime environment's time zone ends.
+    constexpr ULONG LegacyEnvironmentV2Size = 204;
+    static_assert(offsetof(LEP_RUNTIME_ENVIRONMENT, CodePageFile) == LegacyEnvironmentV2Size, "Legacy v2 layout mismatch");
+
     struct LegacyEnvironmentV3
     {
-        LEP_RUNTIME_ENVIRONMENT Base;
+        BYTE Base[LegacyEnvironmentV2Size];
         WCHAR TimezoneId[128];
     };
     static_assert(sizeof(LegacyEnvironmentV3) == 460, "Legacy v3 layout mismatch");
@@ -138,6 +142,36 @@ namespace
             CopyMemory(Zone->DaylightName, Input->DaylightNameOverride, sizeof(Zone->DaylightName));
         return STATUS_SUCCESS;
     }
+
+    // Checks the file here, where the caller can still get an error, rather
+    // than in the target process.
+    NTSTATUS ResolveCodePageFile(PCWSTR Path, ULONG CodePage, WCHAR (&NtPath)[LEP_CODE_PAGE_NT_PATH_LENGTH])
+    {
+        static const WCHAR DosPrefix[] = L"\\??\\", UncPrefix[] = L"\\??\\UNC\\";
+        bool Unc = Path[0] == L'\\' && Path[1] == L'\\';
+        bool Drive = Path[0] != 0 && Path[1] == L':' && (Path[2] == L'\\' || Path[2] == L'/');
+        if (!Drive && (!Unc || Path[2] == L'?' || Path[2] == L'.'))
+            return STATUS_OBJECT_PATH_SYNTAX_BAD;
+
+        PCWSTR Prefix = Unc ? UncPrefix : DosPrefix;
+        ULONG PrefixLength = (ULONG)StrLengthW(Prefix);
+        if (Unc)
+            Path += 2;
+        ULONG Length = (ULONG)StrLengthW(Path);
+        if (PrefixLength + Length + 1 > countof(NtPath))
+            return STATUS_NAME_TOO_LONG;
+        ZeroMemory(NtPath, sizeof(NtPath));
+        CopyMemory(NtPath, Prefix, PrefixLength * sizeof(WCHAR));
+        for (ULONG Index = 0; Index != Length; ++Index)
+            NtPath[PrefixLength + Index] = Path[Index] == L'/' ? L'\\' : Path[Index];
+
+        MemoryFile File;
+        NTSTATUS Status = File.Open(NtPath, NFD_NOT_RESOLVE_PATH);
+        if (NT_FAILED(Status))
+            return Status;
+        return LepValidCodePageTable(File.GetBuffer(), File.GetSize32(), CodePage)
+            ? STATUS_SUCCESS : STATUS_INVALID_IMAGE_FORMAT;
+    }
 }
 
 NTSTATUS LepResolveEnvironment(const void* Input, PLEP_RUNTIME_ENVIRONMENT Output)
@@ -151,7 +185,8 @@ NTSTATUS LepResolveEnvironment(const void* Input, PLEP_RUNTIME_ENVIRONMENT Outpu
     ULONG Version = Header[1];
     LEP_RUNTIME_ENVIRONMENT Resolved = {};
 
-    if (Version == LEP_ENVIRONMENT_VERSION && Size == sizeof(LEPB))
+    if ((Version == LEP_ENVIRONMENT_VERSION && Size == sizeof(LEPB)) ||
+        (Version == 4 && Size == LEP_ENVIRONMENT_V4_SIZE))
     {
         auto Environment = (const LEPB*)Input;
         if (!ValidTimezoneId(Environment->TimezoneId, countof(Environment->TimezoneId), false) ||
@@ -165,11 +200,22 @@ NTSTATUS LepResolveEnvironment(const void* Input, PLEP_RUNTIME_ENVIRONMENT Outpu
         NTSTATUS Status = ResolveTimeZone(Environment, &Resolved.Timezone);
         if (NT_FAILED(Status))
             return Status;
+        if (Version == LEP_ENVIRONMENT_VERSION)
+        {
+            if (!LepStringTerminated(Environment->CodePageFile, countof(Environment->CodePageFile)))
+                return STATUS_INVALID_PARAMETER;
+            if (Environment->CodePageFile[0] != 0)
+            {
+                Status = ResolveCodePageFile(Environment->CodePageFile, Resolved.AnsiCodePage, Resolved.CodePageFile);
+                if (NT_FAILED(Status))
+                    return Status;
+            }
+        }
     }
-    else if ((Version == 2 && Size == sizeof(LEP_RUNTIME_ENVIRONMENT)) ||
+    else if ((Version == 2 && Size == LegacyEnvironmentV2Size) ||
              (Version == 3 && Size == sizeof(LegacyEnvironmentV3)))
     {
-        CopyMemory(&Resolved, Input, sizeof(Resolved));
+        CopyMemory(&Resolved, Input, LegacyEnvironmentV2Size);
         if (Version == 3)
         {
             auto Environment = (const LegacyEnvironmentV3*)Input;

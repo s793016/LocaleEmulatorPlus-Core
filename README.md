@@ -1,5 +1,9 @@
 # LocaleEmulatorPlus-Core
 
+> 這是 [LocaleEmulatorPlusUAO](https://github.com/s793016/LocaleEmulatorPlusUAO) 使用的分支，自 2026-12-25 起修改：可為個別程式載入自訂 `.nls` 字碼表（LEPB v5）。本分支的問題請回報到該專案，不要回報給上游。
+>
+> Fork used by LocaleEmulatorPlusUAO, modified since 2026-12-25: loads a custom `.nls` code page table per program (LEPB v5).
+
 [中文](#中文) | [English](#english)
 
 ## 中文
@@ -11,7 +15,7 @@
 实现原理和维护说明请看 [MAINTAINING.md](MAINTAINING.md)。
 Windows 上使用 Python 3.10+ 构建：`python build.py all --no-deploy`。
 
-第三方原生调用可直接使用或复制 [LocaleEmulatorPlus.ixx](include/LocaleEmulatorPlus.ixx) 中的独立声明，参考[启动示例](examples/lep-launch.cpp)与 [ABI 说明](ai-docs/lepb-v4.md)。
+第三方原生调用可直接使用或复制 [LocaleEmulatorPlus.ixx](include/LocaleEmulatorPlus.ixx) 中的独立声明，参考[启动示例](examples/lep-launch.cpp)与 [ABI 说明](ai-docs/lepb-v5.md)。
 
 本项目源自 [xupefei/Locale-Emulator-Core](https://github.com/xupefei/Locale-Emulator-Core)，采用 [GNU GPL v3](LICENSE.txt) 许可证发布。
 
@@ -24,6 +28,6 @@ If you are an end user rather than a developer, download releases from the GUI r
 For implementation notes and maintenance details, see [MAINTAINING.md](MAINTAINING.md).
 Build with Python 3.10+ on Windows: `python build.py all --no-deploy`.
 
-Third-party native callers can use the standalone declarations in [LocaleEmulatorPlus.ixx](include/LocaleEmulatorPlus.ixx), with a [launch example](examples/lep-launch.cpp) and [ABI notes](ai-docs/lepb-v4.md).
+Third-party native callers can use the standalone declarations in [LocaleEmulatorPlus.ixx](include/LocaleEmulatorPlus.ixx), with a [launch example](examples/lep-launch.cpp) and [ABI notes](ai-docs/lepb-v5.md).
 
 Derived from [xupefei/Locale-Emulator-Core](https://github.com/xupefei/Locale-Emulator-Core) and licensed under the [GNU GPL v3](LICENSE.txt).

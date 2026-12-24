@@ -8,7 +8,7 @@ extern "C" void LepGetCoreLayout(ULONG* values)
         offsetof(LEPB, Size), offsetof(LEPB, Version), offsetof(LEPB, AnsiCodePage),
         offsetof(LEPB, OemCodePage), offsetof(LEPB, LocaleId), offsetof(LEPB, FontCharset),
         offsetof(LEPB, RegistryRedirectionMode), offsetof(LEPB, HookUILanguageMode),
-        offsetof(LEPB, TimezoneId), offsetof(LEPB, StandardNameOverride), offsetof(LEPB, DaylightNameOverride),
+        offsetof(LEPB, TimezoneId), offsetof(LEPB, StandardNameOverride), offsetof(LEPB, DaylightNameOverride), offsetof(LEPB, CodePageFile),
         offsetof(PROCESS_INFORMATION, hProcess), offsetof(PROCESS_INFORMATION, hThread),
         offsetof(PROCESS_INFORMATION, dwProcessId), offsetof(PROCESS_INFORMATION, dwThreadId),
     };

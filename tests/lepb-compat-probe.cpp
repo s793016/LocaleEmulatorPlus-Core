@@ -1,4 +1,4 @@
-// Native public-API ABI probe. Build as x86 and x64; see ai-docs/lepb-v4.md.
+// Native public-API ABI probe. Build as x86 and x64; see ai-docs/lepb-v5.md.
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>

@@ -12,7 +12,7 @@ import std.compat;
 export namespace LEP
 {
     using NTSTATUS = LONG;
-    inline constexpr ULONG LEP_ENVIRONMENT_VERSION = 4;
+    inline constexpr ULONG LEP_ENVIRONMENT_VERSION = 5;
 
     struct LOCALE_EMULATOR_PLUS_ENVIRONMENT_BLOCK
     {
@@ -27,6 +27,7 @@ export namespace LEP
         WCHAR TimezoneId[128]; // Required, zero-terminated Windows ID.
         WCHAR StandardNameOverride[32]; // Empty uses the resolved default.
         WCHAR DaylightNameOverride[32]; // Empty uses the resolved default.
+        WCHAR CodePageFile[260]; // Absolute path of an NLS file for AnsiCodePage. Empty uses the system table.
     };
     using LEPB = LOCALE_EMULATOR_PLUS_ENVIRONMENT_BLOCK;
     using PLEPB = LEPB*;
@@ -49,10 +50,11 @@ export namespace LEP
 
     using LepCreateProcess2_t = LepCreateProcess_t;
 
-    static_assert(sizeof(LEPB) == 416);
+    static_assert(sizeof(LEPB) == 936);
     static_assert(offsetof(LEPB, TimezoneId) == 32);
     static_assert(offsetof(LEPB, StandardNameOverride) == 288);
     static_assert(offsetof(LEPB, DaylightNameOverride) == 352);
+    static_assert(offsetof(LEPB, CodePageFile) == 416);
     static_assert(sizeof(PROCESS_INFORMATION) == (sizeof(PVOID) == 8 ? 24 : 16));
 }
 #pragma pack(pop)

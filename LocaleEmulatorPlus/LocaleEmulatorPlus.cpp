@@ -135,6 +135,19 @@ NTSTATUS GetNlsFile(PUNICODE_STRING NlsFile, ULONG NlsIndex, PCWSTR SubKey)
     return Success ? STATUS_SUCCESS : STATUS_NO_MEMORY;
 }
 
+// A custom table replaces the target ANSI code page. A file that went away
+// after launch leaves later child processes on the system table.
+BOOL LepOpenCustomCodePageFile(MemoryFile &File, PCLEP_RUNTIME_ENVIRONMENT Environment)
+{
+    if (Environment->CodePageFile[0] == 0)
+        return FALSE;
+    NTSTATUS Status = File.Open(Environment->CodePageFile, NFD_NOT_RESOLVE_PATH);
+    BOOL Valid = NT_SUCCESS(Status) &&
+        LepValidCodePageTable(File.GetBuffer(), File.GetSize32(), Environment->AnsiCodePage);
+    WriteLog(L"custom code page file %ws status=%08X valid=%d", Environment->CodePageFile, Status, Valid);
+    return Valid;
+}
+
 NTSTATUS GetLangFile(PUNICODE_STRING LangFile, ULONG LangIndex, PCWSTR SubKey)
 {
     BOOL        Success;
@@ -317,7 +330,12 @@ NTSTATUS LepGlobalData::Initialize(PLEP_BOOTSTRAP_PAYLOAD Payload, BOOL OwnPaylo
         //FAIL_RETURN(Status);
         RtlCreateUnicodeString(&LangFileName, L"l_intl.nls");
 
-        MemoryFile AnsiFile, OemFile, LangFile;
+        MemoryFile AnsiFile, OemFile, LangFile, CustomFile;
+        BOOL CustomTable = LepOpenCustomCodePageFile(CustomFile, GetEnvironment());
+        HasCustomCodePage = CustomTable;
+        MemoryFile &AnsiSource = CustomTable ? CustomFile : AnsiFile;
+        MemoryFile &OemSource = CustomTable && GetEnvironment()->OemCodePage == GetEnvironment()->AnsiCodePage
+            ? CustomFile : OemFile;
 
         WriteLog(L"init stage ReadFileInSystemDirectory ACP begin");
         LEP_DIAG_FAIL_RETURN(L"ReadFileInSystemDirectory(ACP)", ReadFileInSystemDirectory(AnsiFile, &NlsFileName));
@@ -332,15 +350,15 @@ NTSTATUS LepGlobalData::Initialize(PLEP_BOOTSTRAP_PAYLOAD Payload, BOOL OwnPaylo
         WriteLog(L"init stage ReadFileInSystemDirectory Lang end size=%p", LangFile.GetSize32());
 
         AnsiCodePageOffset      = 0;
-        OemCodePageOffset       = ROUND_UP(AnsiFile.GetSize32(), 16);
-        UnicodeCaseTableOffset  = OemCodePageOffset + ROUND_UP(OemFile.GetSize32(), 16);
+        OemCodePageOffset       = ROUND_UP(AnsiSource.GetSize32(), 16);
+        UnicodeCaseTableOffset  = OemCodePageOffset + ROUND_UP(OemSource.GetSize32(), 16);
 
         WriteLog(L"init stage AllocVirtualMemory CodePageMapView begin size=%p", UnicodeCaseTableOffset + LangFile.GetSize32());
         LEP_DIAG_FAIL_RETURN(L"AllocVirtualMemory(CodePageMapView)", AllocVirtualMemory(&CodePageMapView, UnicodeCaseTableOffset + LangFile.GetSize32(), PAGE_READWRITE, MEM_COMMIT | MEM_TOP_DOWN));
         WriteLog(L"init stage AllocVirtualMemory CodePageMapView end base=%p", CodePageMapView);
 
-        CopyMemory(PtrAdd(CodePageMapView, AnsiCodePageOffset),     AnsiFile.GetBuffer(),   AnsiFile.GetSize32());
-        CopyMemory(PtrAdd(CodePageMapView, OemCodePageOffset),      OemFile.GetBuffer(),    OemFile.GetSize32());
+        CopyMemory(PtrAdd(CodePageMapView, AnsiCodePageOffset),     AnsiSource.GetBuffer(), AnsiSource.GetSize32());
+        CopyMemory(PtrAdd(CodePageMapView, OemCodePageOffset),      OemSource.GetBuffer(),  OemSource.GetSize32());
         CopyMemory(PtrAdd(CodePageMapView, UnicodeCaseTableOffset), LangFile.GetBuffer(),   LangFile.GetSize32());
 
         ProtectVirtualMemory(CodePageMapView, UnicodeCaseTableOffset + LangFile.GetSize32(), PAGE_READONLY);

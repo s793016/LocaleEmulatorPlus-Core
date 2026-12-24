@@ -29,7 +29,7 @@ LEP 的核心是在目标进程内尽早建立一套“伪区域环境”，让�
 主要流程：
 
 1. 调用方填写 `LOCALE_EMULATOR_PLUS_ENVIRONMENT_BLOCK` (LEPB)，通过 Loader 的启动接口传入代码页、区域、时区 ID 和可选时区名称覆盖。
-2. `LoaderDll` 在入口将公开配置解析为 `LEP_RUNTIME_ENVIRONMENT`，补全时差、切换日期和返回名称，再与 `LocaleEmulatorPlus_*` 的路径序列化为 Payload。Payload 以 `LEP_BOOTSTRAP_PAYLOAD` 为头，此结构仅保存后续数据的偏移和大小。公开 ABI 详见 [原生调用说明](ai-docs/lepb-v4.md)。
+2. `LoaderDll` 在入口将公开配置解析为 `LEP_RUNTIME_ENVIRONMENT`，补全时差、切换日期和返回名称，再与 `LocaleEmulatorPlus_*` 的路径序列化为 Payload。Payload 以 `LEP_BOOTSTRAP_PAYLOAD` 为头，此结构仅保存后续数据的偏移和大小。公开 ABI 详见 [原生调用说明](ai-docs/lepb-v5.md)。
 3. `LepCreateProcess2` 调用非公开的 `CreateProcessInternalW`，创建挂起且未加载 kernel32.dll/kernelbase.dll 的目标进程。
 4. `LoaderDll` 从磁盘读取对应位数的 `LocaleEmulatorPlus_*`，根据 `SizeOfImage` 和 Payload 大小在目标进程中申请一块连续区域。
 5. `LoaderDll` 根据申请的确定的远程地址在本地重定位 `LocaleEmulatorPlus_*` 镜像后，把镜像和 Payload 写入目标进程；Payload 紧跟在 PE `SizeOfImage` 对齐后的尾部。

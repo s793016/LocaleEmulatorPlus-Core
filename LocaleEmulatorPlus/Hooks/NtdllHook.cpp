@@ -1577,6 +1577,34 @@ LepNtInitializeNlsFiles(
     return Status;
 }
 
+// ntdll and KernelBase obtain conversion tables by code page number here, so
+// the custom table has to be returned even when the code page is unchanged.
+NTSTATUS
+HPCALL
+LepNtGetNlsSectionPtr(
+    HPARGS
+    ULONG   SectionType,
+    ULONG   SectionData,
+    PVOID   ContextData,
+    PVOID*  SectionPointer,
+    PULONG  SectionSize
+)
+{
+    constexpr ULONG NlsSectionCodePage = 11;
+    PLepGlobalData GlobalData = (PLepGlobalData)HpGetFilterContext();
+
+    UNREFERENCED_PARAMETER(ContextData);
+    if (SectionType != NlsSectionCodePage || SectionPointer == nullptr ||
+        SectionData != GlobalData->GetEnvironment()->AnsiCodePage)
+        return 0;
+
+    HpSetFilterAction(BlockSystemCall);
+    *SectionPointer = PtrAdd(GlobalData->CodePageMapView, GlobalData->AnsiCodePageOffset);
+    if (SectionSize != nullptr)
+        *SectionSize = (ULONG)(GlobalData->OemCodePageOffset - GlobalData->AnsiCodePageOffset);
+    return STATUS_SUCCESS;
+}
+
 NTSTATUS
 HPCALL
 LepNtTerminateThread(
@@ -2974,6 +3002,12 @@ NTSTATUS LepGlobalData::HookNtdllRoutines(PVOID Ntdll)
     // system locale. Host UI-language lookup remains unfiltered here.
     ADD_FILTER_(NtInitializeNlsFiles,       LepNtInitializeNlsFiles,     this);
     ADD_FILTER_(NtQueryDefaultLocale,       LepNtQueryDefaultLocale,     this);
+    if (HasCustomCodePage)
+    {
+        Status = ADD_FILTER_(NtGetNlsSectionPtr, LepNtGetNlsSectionPtr, this);
+        WriteLog(L"hook NtGetNlsSectionPtr: %08X", Status);
+        FAIL_RETURN(Status);
+    }
 
     if (GetEnvironment()->RegistryRedirectionMode == 2)
     {

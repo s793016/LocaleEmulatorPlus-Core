@@ -240,14 +240,19 @@ typedef struct
     WCHAR                           TimezoneId[128];
     WCHAR                           StandardNameOverride[32];
     WCHAR                           DaylightNameOverride[32];
+    WCHAR                           CodePageFile[260];
 
 } LOCALE_EMULATOR_PLUS_ENVIRONMENT_BLOCK, *PLOCALE_EMULATOR_PLUS_ENVIRONMENT_BLOCK, LEPB, *PLEPB;
 
-#define LEP_ENVIRONMENT_VERSION 4
+#define LEP_ENVIRONMENT_VERSION 5
+// v5 only appends CodePageFile; everything before it is the v4 layout.
+#define LEP_ENVIRONMENT_V4_SIZE 416
+#define LEP_CODE_PAGE_NT_PATH_LENGTH 272
 #define LEP_UI_LANGUAGE_MODE_MAX 2
 #define LEP_REGISTRY_REDIRECTION_MODE_MAX 2
 
-static_assert(sizeof(LEPB) == 416, "LEPB ABI v4 size mismatch");
+static_assert(sizeof(LEPB) == 936, "LEPB ABI v5 size mismatch");
+static_assert(offsetof(LEPB, CodePageFile) == LEP_ENVIRONMENT_V4_SIZE, "LEPB code page file offset mismatch");
 static_assert(offsetof(LEPB, TimezoneId) == 32, "LEPB time-zone ID offset mismatch");
 static_assert(offsetof(LEPB, StandardNameOverride) == 288, "LEPB standard-name offset mismatch");
 static_assert(offsetof(LEPB, DaylightNameOverride) == 352, "LEPB daylight-name offset mismatch");
@@ -265,11 +270,13 @@ typedef struct
     ULONG RegistryRedirectionMode;
     ULONG HookUILanguageMode;
     RTL_TIME_ZONE_INFORMATION Timezone;
+    // NT path of the NLS file replacing the ANSI code page table. Empty uses the system file.
+    WCHAR CodePageFile[LEP_CODE_PAGE_NT_PATH_LENGTH];
 } LEP_RUNTIME_ENVIRONMENT, *PLEP_RUNTIME_ENVIRONMENT;
 typedef const LEP_RUNTIME_ENVIRONMENT* PCLEP_RUNTIME_ENVIRONMENT;
 
-#define LEP_RUNTIME_ENVIRONMENT_VERSION 1
-static_assert(sizeof(LEP_RUNTIME_ENVIRONMENT) == 204, "Runtime environment layout mismatch");
+#define LEP_RUNTIME_ENVIRONMENT_VERSION 2
+static_assert(sizeof(LEP_RUNTIME_ENVIRONMENT) == 748, "Runtime environment layout mismatch");
 
 #if ML_AMD64
 #define LDR_LOAD_DLL_BACKUP_SIZE 14
@@ -390,6 +397,23 @@ inline BOOL LepStringTerminated(PCWSTR String, ULONG Capacity)
     return FALSE;
 }
 
+// Structural check of a c_XXX.nls image: header, single- or double-byte
+// tables, then the Unicode to multibyte table that must end the file.
+inline BOOL LepValidCodePageTable(const void* Buffer, ULONG Size, ULONG CodePage)
+{
+    const USHORT* Table = (const USHORT*)Buffer;
+    ULONG Words = Size / sizeof(USHORT);
+    if (Table == nullptr || (Size & 1) != 0 || Words < 13 || Table[0] != 13 || Table[1] != CodePage ||
+        (Table[2] != 1 && Table[2] != 2))
+        return FALSE;
+    // The word after the header is the distance to the Unicode table.
+    if (Words < 14 + 256 + 1)
+        return FALSE;
+    ULONG WideTable = 13 + Table[13] + 1;
+    ULONG WideWords = Table[2] == 1 ? 0x10000 / 2 : 0x10000;
+    return WideTable <= Words && Words - WideTable >= WideWords;
+}
+
 inline BOOL LepValidateRuntimeEnvironment(PCLEP_RUNTIME_ENVIRONMENT Environment)
 {
     return Environment != nullptr &&
@@ -398,7 +422,8 @@ inline BOOL LepValidateRuntimeEnvironment(PCLEP_RUNTIME_ENVIRONMENT Environment)
         Environment->RegistryRedirectionMode <= LEP_REGISTRY_REDIRECTION_MODE_MAX &&
         Environment->HookUILanguageMode <= LEP_UI_LANGUAGE_MODE_MAX &&
         LepStringTerminated(Environment->Timezone.StandardName, countof(Environment->Timezone.StandardName)) &&
-        LepStringTerminated(Environment->Timezone.DaylightName, countof(Environment->Timezone.DaylightName));
+        LepStringTerminated(Environment->Timezone.DaylightName, countof(Environment->Timezone.DaylightName)) &&
+        LepStringTerminated(Environment->CodePageFile, countof(Environment->CodePageFile));
 }
 
 inline BOOL LepValidateBootstrapPayload(PLEP_BOOTSTRAP_PAYLOAD Payload)
@@ -780,6 +805,7 @@ protected:
 
 public:
     PVOID CodePageMapView;
+    BOOL HasCustomCodePage;
     ULONG_PTR AnsiCodePageOffset, OemCodePageOffset, UnicodeCaseTableOffset;
 
 protected:
